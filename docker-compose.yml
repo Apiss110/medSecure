@@ -1,0 +1,58 @@
+
+services:
+  # 1. Laravel Application Service
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: secure-laravel-app
+    container_name: eas-laravel-app
+    restart: unless-stopped
+    tty: true
+    environment:
+      SERVICE_NAME: app
+    volumes:
+      - .:/var/www
+      # 📝 VOLUME LOGS: Agar log Laravel di dalam kontainer sinkron dengan mesin host untuk Wazuh Agent
+      - ./storage/logs:/var/www/storage/logs
+    networks:
+      - eas-network
+
+  # 2. Nginx Web Server (Reverse Proxy)
+  webserver:
+    image: nginx:alpine
+    container_name: eas-nginx-server
+    restart: unless-stopped
+    ports:
+      - "8080:80" # 👈 Port disesuaikan ke 8080 sesuai screenshot browser kamu
+    volumes:
+      - .:/var/www
+      - ./docker-compose/nginx:/etc/nginx/conf.d/
+    networks:
+      - eas-network
+    depends_on:
+      - app
+
+  # 3. Database Service (MySQL)
+  db:
+    image: mysql:8.0
+    container_name: eas-mysql-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: web_secure_eas # 👈 Sesuai nama DB di log error kamu
+      MYSQL_ROOT_PASSWORD: root_secure_password
+      MYSQL_USER: eas_user
+      MYSQL_PASSWORD: user_secure_password
+    volumes:
+      - eas-db-data:/var/lib/mysql
+    networks:
+      - eas-network
+    # 🛡️ SECURITY: Tanpa mengekspos ports ke luar host. Hanya kontainer 'app' yang bisa menyentuh DB ini.
+
+networks:
+  eas-network:
+    driver: bridge
+
+volumes:
+  eas-db-data:
+    driver: local
